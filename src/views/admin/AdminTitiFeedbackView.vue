@@ -1,20 +1,45 @@
+<!-- 2026-12-02 22:29 후기, 별점, 신고 화면의 목록과 처리 동작 연결 -->
 <!-- 2026-12-02 21:30 관리자용 티티 후기 목록과 공개·숨김 화면 추가 -->
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import api from '@/composables/useApi'
 import AdminLayout from '@/layouts/AdminLayout.vue'
 
-const reviewsPath = '/api/admin/titi-feedback/reviews'
-const statuses = [
-    { key: 'pending', label: '검토 대기' },
-    { key: 'reported', label: '신고' },
-    { key: 'published', label: '공개' },
-    { key: 'hidden', label: '숨김' },
-]
+const props = defineProps({ section: { type: String, default: 'reviews' } })
+const panels = {
+    reviews: {
+        title: '티티후기관리',
+        item: '후기',
+        filters: [
+            { key: 'pending', label: '검토 대기' },
+            { key: 'published', label: '공개' },
+            { key: 'hidden', label: '숨김' },
+        ],
+    },
+    ratings: {
+        title: '티티별점관리',
+        item: '별점',
+        filters: [
+            { key: 'published', label: '공개' },
+            { key: 'hidden', label: '숨김' },
+        ],
+    },
+    reports: {
+        title: '티티신고관리',
+        item: '신고',
+        filters: [
+            { key: 'pending', label: '처리 대기' },
+            { key: 'handled', label: '처리 완료' },
+        ],
+    },
+}
+const panel = panels[props.section]
+const endpoint = '/api/admin/titi-feedback/' + props.section
 const statusLabels = { pending: '검토 대기', published: '공개', hidden: '숨김' }
+const reportScopes = { review: '후기 신고', author: '작성자 신고' }
 
-const selectedStatus = ref('pending')
-const reviews = ref([])
+const selectedStatus = ref(panel.filters[0].key)
+const entries = ref([])
 const page = ref(1)
 const hasMore = ref(false)
 const loading = ref(true)
@@ -38,7 +63,7 @@ function errorText(error, fallback) {
     }
 }
 
-async function loadReviews(requestedPage = page.value) {
+async function loadEntries(requestedPage = page.value) {
     listRequest?.abort()
     const request = new AbortController()
     listRequest = request
@@ -46,20 +71,21 @@ async function loadReviews(requestedPage = page.value) {
     loadError.value = ''
 
     try {
-        const { data } = await api.get(reviewsPath, {
+        const { data } = await api.get(endpoint, {
             params: { status: selectedStatus.value, page: requestedPage },
             signal: request.signal,
         })
         if (request.signal.aborted) return
-        if (data.reviews.length === 0 && requestedPage > 1) {
-            return loadReviews(requestedPage - 1)
+        const records = data[props.section]
+        if (records.length === 0 && requestedPage > 1) {
+            return loadEntries(requestedPage - 1)
         }
-        reviews.value = data.reviews
+        entries.value = records
         page.value = data.page
         hasMore.value = data.has_more
     } catch (error) {
         if (!request.signal.aborted) {
-            loadError.value = errorText(error, '후기 목록을 불러오지 못했습니다.')
+            loadError.value = errorText(error, panel.item + ' 목록을 불러오지 못했습니다.')
         }
     } finally {
         if (listRequest === request) loading.value = false
@@ -72,33 +98,57 @@ function selectStatus(status) {
     page.value = 1
     actionError.value = ''
     notice.value = ''
-    void loadReviews()
+    void loadEntries()
 }
 
-async function moderate(review, decision) {
+function actionsFor(entry) {
+    if (props.section === 'ratings') {
+        return entry.status === 'hidden'
+            ? [{ decision: 'restore', label: '복구', notice: '별점을 다시 공개했습니다.', primary: true }]
+            : [{ decision: 'hide', label: '숨김', notice: '별점을 숨겼습니다.' }]
+    }
+    if (props.section === 'reports') {
+        if (entry.handled_at) return []
+        const keep = {
+            decision: 'keep',
+            label: entry.status === 'hidden' ? '처리 완료' : '유지하고 완료',
+            notice: '신고를 처리 완료했습니다.',
+        }
+        return entry.status === 'hidden'
+            ? [keep]
+            : [keep, { decision: 'hide', label: '숨기고 완료', notice: '후기를 숨기고 신고를 처리 완료했습니다.', primary: true }]
+    }
+    if (entry.status === 'hidden') return []
+    const hide = { decision: 'hide', label: '숨김', notice: '후기를 숨겼습니다.' }
+    return entry.status === 'pending'
+        ? [{ decision: 'publish', label: '공개 승인', notice: '후기를 공개했습니다.', primary: true }, hide]
+        : [hide]
+}
+
+async function moderate(entry, action) {
     if (savingId.value !== null) return
-    savingId.value = review.id
+    savingId.value = entry.id
     actionError.value = ''
     notice.value = ''
     try {
-        await api.patch(reviewsPath + '/' + review.id, { decision, revision: review.revision })
+        await api.patch(endpoint + '/' + entry.id, { decision: action.decision, revision: entry.revision })
         if (disposed) return
-        notice.value = decision === 'publish' ? '후기를 공개했습니다.' : '후기를 숨겼습니다.'
-        await loadReviews()
+        notice.value = action.notice
+        await loadEntries()
     } catch (error) {
         if (disposed) return
         if (error.response?.status === 404 || error.response?.status === 409) {
-            actionError.value = '후기 내용이나 상태가 변경돼 목록을 다시 불러왔습니다.'
-            await loadReviews()
+            actionError.value = '항목의 내용이나 상태가 바뀌었습니다. 새 목록에서 다시 확인해 주세요.'
+            await loadEntries()
         } else {
-            actionError.value = errorText(error, '후기 상태를 바꾸지 못했습니다.')
+            actionError.value = errorText(error, panel.item + ' 처리에 실패했습니다.')
         }
     } finally {
         savingId.value = null
     }
 }
 
-onMounted(() => loadReviews())
+onMounted(() => loadEntries())
 onBeforeUnmount(() => {
     disposed = true
     listRequest?.abort()
@@ -110,15 +160,15 @@ onBeforeUnmount(() => {
         <AdminLayout>
             <section class="titi-admin" aria-labelledby="titi-admin-title">
                 <header class="heading">
-                    <h1 id="titi-admin-title">티티후기관리</h1>
-                    <button type="button" class="button secondary" :disabled="loading || savingId !== null" @click="loadReviews()">
+                    <h1 id="titi-admin-title">{{ panel.title }}</h1>
+                    <button type="button" class="button secondary" :disabled="loading || savingId !== null" @click="loadEntries()">
                         새로고침
                     </button>
                 </header>
 
-                <nav class="filters" aria-label="후기 상태">
+                <nav class="filters" :aria-label="panel.item + ' 상태'">
                     <button
-                        v-for="status in statuses"
+                        v-for="status in panel.filters"
                         :key="status.key"
                         type="button"
                         :aria-pressed="selectedStatus === status.key"
@@ -133,62 +183,65 @@ onBeforeUnmount(() => {
                 <p v-if="actionError" class="error" role="alert">{{ actionError }}</p>
 
                 <div :aria-busy="loading">
-                    <p v-if="loading" class="message" role="status">후기를 불러오는 중입니다.</p>
+                    <p v-if="loading" class="message" role="status">{{ panel.item }} 목록을 불러오는 중입니다.</p>
                     <div v-else-if="loadError" class="message">
                         <p role="alert">{{ loadError }}</p>
-                        <button type="button" class="button secondary" @click="loadReviews()">다시 시도</button>
+                        <button type="button" class="button secondary" @click="loadEntries()">다시 시도</button>
                     </div>
-                    <p v-else-if="reviews.length === 0" class="message">이 상태의 후기가 없습니다.</p>
+                    <p v-else-if="entries.length === 0" class="message">표시할 {{ panel.item }} 항목이 없습니다.</p>
 
                     <template v-else>
                         <ul class="review-list">
-                            <li v-for="review in reviews" :key="review.id" class="review">
+                            <li v-for="entry in entries" :key="entry.id" class="review">
                                 <div class="review-header">
                                     <div>
-                                        <h2>화장실 #{{ review.restroom_id }}</h2>
+                                        <h2>화장실 #{{ entry.restroom_id }}</h2>
                                         <p class="metadata">
-                                            후기 #{{ review.id }}
-                                            <span v-if="review.updated_at"> · {{ review.updated_at.slice(0, 16) }}</span>
+                                            {{ panel.item }} #{{ entry.id }}
+                                            <template v-if="section === 'reports'">
+                                                · 후기 #{{ entry.feedback_id }}
+                                                <span v-if="entry.created_at"> · 접수 {{ entry.created_at.slice(0, 16) }}</span>
+                                            </template>
+                                            <span v-else-if="entry.updated_at"> · {{ entry.updated_at.slice(0, 16) }}</span>
                                         </p>
                                     </div>
-                                    <span class="review-status" :data-status="review.status">{{ statusLabels[review.status] }}</span>
+                                    <span class="review-status" :data-status="entry.status">{{ statusLabels[entry.status] }}</span>
                                 </div>
 
-                                <p class="review-body">{{ review.body }}</p>
+                                <p v-if="section === 'ratings'" class="review-body rating-value">{{ entry.rating }}점 / 5점</p>
+                                <p v-else class="review-body">{{ entry.body }}</p>
                                 <div class="review-footer">
-                                    <p class="report-counts">
-                                        <span>후기 신고 {{ review.review_reports }}건</span>
-                                        <span>작성자 신고 {{ review.author_reports }}건</span>
+                                    <p v-if="section === 'reviews'" class="report-counts">
+                                        <span>후기 신고 {{ entry.review_reports }}건</span>
+                                        <span>작성자 신고 {{ entry.author_reports }}건</span>
                                     </p>
-                                    <div v-if="review.status !== 'hidden'" class="actions">
+                                    <p v-else-if="section === 'reports'" class="report-counts">
+                                        <span>{{ reportScopes[entry.scope] }}</span>
+                                        <span v-if="entry.handled_at">완료 {{ entry.handled_at.slice(0, 16) }}</span>
+                                    </p>
+                                    <div class="actions">
                                         <button
-                                            v-if="review.status === 'pending'"
+                                            v-for="action in actionsFor(entry)"
+                                            :key="action.decision"
                                             type="button"
-                                            class="button primary"
+                                            class="button"
+                                            :class="action.primary ? 'primary' : 'secondary'"
                                             :disabled="savingId !== null"
-                                            @click="moderate(review, 'publish')"
+                                            @click="moderate(entry, action)"
                                         >
-                                            공개 승인
-                                        </button>
-                                        <button
-                                            type="button"
-                                            class="button secondary"
-                                            :disabled="savingId !== null"
-                                            @click="moderate(review, 'hide')"
-                                        >
-                                            숨김
+                                            {{ action.label }}
                                         </button>
                                     </div>
                                 </div>
                             </li>
                         </ul>
 
-                        <nav v-if="page > 1 || hasMore" class="pagination" aria-label="후기 목록 페이지">
-                            <button type="button" class="button secondary" :disabled="page <= 1 || savingId !== null" @click="loadReviews(page - 1)">
+                        <nav v-if="page > 1 || hasMore" class="pagination" :aria-label="panel.item + ' 목록 페이지'">
+                            <button type="button" class="button secondary" :disabled="page <= 1 || savingId !== null" @click="loadEntries(page - 1)">
                                 이전
                             </button>
                             <span>{{ page }}페이지</span>
-                            <button type="button" class="button secondary" :disabled="!hasMore || savingId !== null" @click="loadReviews(page + 1)">
+                            <button type="button" class="button secondary" :disabled="!hasMore || savingId !== null" @click="loadEntries(page + 1)">
                                 다음
                             </button>
                         </nav>
@@ -357,6 +410,10 @@ onBeforeUnmount(() => {
     overflow-wrap: anywhere;
 }
 
+.rating-value {
+    font-weight: 700;
+}
+
 .review-footer {
     align-items: center;
     padding-top: 0.8rem;
@@ -407,3 +464,4 @@ onBeforeUnmount(() => {
 }
 </style>
 <!-- 2026-12-02 21:33 작업 끝 -->
+<!-- 2026-12-02 22:33 작업 끝 -->

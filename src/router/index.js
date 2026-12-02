@@ -1,3 +1,4 @@
+// 2026-12-02 22:29 티티별점관리와 티티신고관리 화면 라우트 등록
 // 2026-12-02 21:30 티티후기관리 화면 라우트 등록
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
@@ -23,6 +24,18 @@ const router = createRouter({
       path: '/admin/titi-feedback',
       name: 'admin_titi_feedback',
       component: () => import('../views/admin/AdminTitiFeedbackView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/admin/titi-ratings',
+      name: 'admin_titi_ratings',
+      component: () => import('../views/admin/AdminTitiRatingsView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/admin/titi-reports',
+      name: 'admin_titi_reports',
+      component: () => import('../views/admin/AdminTitiReportsView.vue'),
       meta: { requiresAuth: true },
     },
     { path: '/isAdmin', name: 'api_is_admin', meta: { source: 'server-endpoint', method: 'POST' } },
@@ -63,3 +76,4 @@ router.beforeEach((to) => {
     }
 })
 // 2026-12-02 21:33 작업 끝
+// 2026-12-02 22:33 작업 끝

@@ -1,3 +1,4 @@
+<!-- 2026-12-02 22:29 관리자 메뉴에 티티별점관리와 티티신고관리 추가 -->
 <!-- 2026-12-02 21:30 관리자 메뉴에 티티후기관리 링크 추가 -->
 <template>
     <header class="admin-sidebar">
@@ -13,6 +14,12 @@
                 </li>
                 <li>
                     <RouterLink :to="{ name: 'admin_titi_feedback' }">티티후기관리</RouterLink>
+                </li>
+                <li>
+                    <RouterLink :to="{ name: 'admin_titi_ratings' }">티티별점관리</RouterLink>
+                </li>
+                <li>
+                    <RouterLink :to="{ name: 'admin_titi_reports' }">티티신고관리</RouterLink>
                 </li>
             </ul>
         </nav>
@@ -132,3 +139,4 @@ export default {
 }
 </style>
 <!-- 2026-12-02 21:33 작업 끝 -->
+<!-- 2026-12-02 22:33 작업 끝 -->
