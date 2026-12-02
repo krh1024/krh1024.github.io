@@ -1,3 +1,4 @@
+<!-- 2026-12-02 21:30 관리자 메뉴에 티티후기관리 링크 추가 -->
 <template>
     <header class="admin-sidebar">
         <div class="sidebar-logo">Dochis 관리페이지</div>
@@ -9,6 +10,9 @@
                 </li>
                 <li>
                     <RouterLink to="/admin/set/menu">메뉴 설정</RouterLink>
+                </li>
+                <li>
+                    <RouterLink :to="{ name: 'admin_titi_feedback' }">티티후기관리</RouterLink>
                 </li>
             </ul>
         </nav>
@@ -127,3 +131,4 @@ export default {
     cursor: wait;
 }
 </style>
+<!-- 2026-12-02 21:33 작업 끝 -->
