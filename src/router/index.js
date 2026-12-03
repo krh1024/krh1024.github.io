@@ -1,3 +1,4 @@
+// 2026-12-03 21:32 로그인·회원가입 주소 변경 및 검색 색인 제외
 // 2026-12-02 22:29 티티별점관리와 티티신고관리 화면 라우트 등록
 // 2026-12-02 21:30 티티후기관리 화면 라우트 등록
 import { createRouter, createWebHashHistory } from 'vue-router'
@@ -47,8 +48,20 @@ const router = createRouter({
     { name: 'board_update', path: '/update/:segment1/:segment2?', component: BoardWriteView, props: true, meta: { source: 'board', requiresAuth: true } },
 
     { path: '/profile', name: 'profile.edit', meta: { requiresAuth: true } },
-    { path: '/register', name: 'register', component: RegisterView, meta: { guestOnly: true } },
-    { path: '/login', name: 'login', component: LoginView, meta: { guestOnly: true } },
+    {
+      path: '/blog-register',
+      name: 'register',
+      component: RegisterView,
+      meta: { guestOnly: true, noindex: true },
+    },
+    {
+      path: '/blog-login',
+      name: 'login',
+      component: LoginView,
+      meta: { guestOnly: true, noindex: true },
+    },
+    { path: '/register', redirect: { name: 'register' } },
+    { path: '/login', redirect: { name: 'login' } },
     { path: '/forgot-password', name: 'password.request', meta: { guestOnly: true } },
     { path: '/reset-password/:token', name: 'password.reset', props: true, meta: { guestOnly: true } },
     { path: '/verify-email', name: 'verification.notice', meta: { requiresAuth: true } },
@@ -77,3 +90,20 @@ router.beforeEach((to) => {
 })
 // 2026-12-02 21:33 작업 끝
 // 2026-12-02 22:33 작업 끝
+
+const noindexMeta = document.createElement('meta')
+noindexMeta.name = 'robots'
+// 2026-12-03 21:34 로그인·회원가입 페이지에 nofollow 추가
+noindexMeta.content = 'noindex, nofollow'
+// 2026-12-03 21:34 작업 끝
+
+router.afterEach((to, _from, failure) => {
+  if (failure) return
+
+  if (to.meta.noindex) {
+    document.head.append(noindexMeta)
+  } else {
+    noindexMeta.remove()
+  }
+})
+// 2026-12-03 21:32 작업 끝
