@@ -1,3 +1,4 @@
+<!-- 2026-12-03 22:17 신고 당시 후기 원문과 논리 삭제 처리 상태 표시 -->
 <!-- 2026-12-02 22:29 후기, 별점, 신고 화면의 목록과 처리 동작 연결 -->
 <!-- 2026-12-02 21:30 관리자용 티티 후기 목록과 공개·숨김 화면 추가 -->
 <script setup>
@@ -109,12 +110,13 @@ function actionsFor(entry) {
     }
     if (props.section === 'reports') {
         if (entry.handled_at) return []
+        const canRestore = entry.deletion_reason === 'report' && entry.scope === 'review'
         const keep = {
             decision: 'keep',
-            label: entry.status === 'hidden' ? '처리 완료' : '유지하고 완료',
+            label: canRestore ? '공개 가능으로 처리' : entry.status === 'hidden' ? '처리 완료' : '유지하고 완료',
             notice: '신고를 처리 완료했습니다.',
         }
-        return entry.status === 'hidden'
+        return entry.status === 'hidden' && entry.deletion_reason !== 'report'
             ? [keep]
             : [keep, { decision: 'hide', label: '숨기고 완료', notice: '후기를 숨기고 신고를 처리 완료했습니다.', primary: true }]
     }
@@ -209,7 +211,14 @@ onBeforeUnmount(() => {
                                 </div>
 
                                 <p v-if="section === 'ratings'" class="review-body rating-value">{{ entry.rating }}점 / 5점</p>
-                                <p v-else class="review-body">{{ entry.body }}</p>
+                                <div v-else class="review-body">
+                                    <p v-if="entry.has_snapshot" class="metadata">신고 당시 후기</p>
+                                    <div>{{ entry.body }}</div>
+                                    <template v-if="entry.current_body !== null && entry.current_body !== undefined">
+                                        <p class="metadata">현재 후기</p>
+                                        <div>{{ entry.current_body }}</div>
+                                    </template>
+                                </div>
                                 <div class="review-footer">
                                     <p v-if="section === 'reviews'" class="report-counts">
                                         <span>후기 신고 {{ entry.review_reports }}건</span>
@@ -465,3 +474,4 @@ onBeforeUnmount(() => {
 </style>
 <!-- 2026-12-02 21:33 작업 끝 -->
 <!-- 2026-12-02 22:33 작업 끝 -->
+<!-- 2026-12-03 22:23 작업 끝 -->
